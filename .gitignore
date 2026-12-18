@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+findit_nu.db
+uploads/*
+!uploads/.gitkeep
+.streamlit/secrets.toml
