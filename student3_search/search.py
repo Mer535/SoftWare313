@@ -1,13 +1,128 @@
-from database import query_all
-def search_items(keyword='', category='All', location='', item_type='All', status='All', start='', end='', sort='newest'):
-    sql="SELECT * FROM items WHERE 1=1"; args=[]
-    if keyword.strip():
-        sql += " AND (title LIKE ? OR description LIKE ?)"; args += [f"%{keyword.strip()}%"]*2
-    if category!='All': sql += " AND category=?"; args.append(category)
-    if location.strip(): sql += " AND location LIKE ?"; args.append(f"%{location.strip()}%")
-    if item_type in ('Lost','Found'): sql += " AND item_type=?"; args.append(item_type)
-    if status in ('Open','Claimed','Resolved'): sql += " AND status=?"; args.append(status)
-    if start: sql += " AND item_date>=?"; args.append(start)
-    if end: sql += " AND item_date<=?"; args.append(end)
-    sql += " ORDER BY " + ("title COLLATE NOCASE" if sort=='name' else "item_date ASC" if sort=='oldest' else "item_date DESC")
-    return query_all(sql,args)
+
+import streamlit as st
+import database as db
+
+
+def Retrieve_from_database():
+
+    rows = db.query_all("""
+        SELECT *
+        FROM items
+        WHERE item_type = 'Lost'
+          AND status = 'Open'
+    """)
+
+    category_map = {}
+    date_map = {}
+
+    for row in rows:
+
+        item = dict(row)
+
+        # HashMap 1: Category
+        category = item["category"].strip().lower()
+
+        if category not in category_map:
+            category_map[category] = []
+
+        category_map[category].append(item)
+
+        # HashMap 2: Date lost
+        date = item["item_date"]
+
+        if date not in date_map:
+            date_map[date] = []
+
+        date_map[date].append(item)
+
+    return category_map, date_map
+
+
+# Build the HashMaps once
+category_map, date_map = Retrieve_from_database()
+
+
+def search_lost_items(category=None, date=None):
+
+    if category and date:
+
+        category_results = category_map.get(
+            category.strip().lower(), []
+        )
+
+        date_results = date_map.get(date, [])
+
+        date_ids = {item["id"] for item in date_results}
+
+        return [
+            item for item in category_results
+            if item["id"] in date_ids
+        ]
+
+    elif category:
+        return category_map.get(category.strip().lower(), [])
+
+    elif date:
+        return date_map.get(date, [])
+
+    return []
+
+
+def show_search():
+
+    st.title("Search Lost Items")
+
+    # Retrieve available categories
+    rows = db.query_all("""
+        SELECT DISTINCT category
+        FROM items
+        WHERE item_type = 'Lost'
+          AND status = 'Open'
+        ORDER BY category
+    """)
+
+    categories = [row["category"] for row in rows]
+
+    # Retrieve available dates
+    dates = db.query_all("""
+        SELECT DISTINCT item_date
+        FROM items
+        WHERE item_type = 'Lost'
+          AND status = 'Open'
+        ORDER BY item_date DESC
+    """)
+
+    date_options = [row["item_date"] for row in dates]
+
+    selected_category = st.selectbox(
+        "Select Category",
+        ["All"] + categories
+    )
+
+    selected_date = st.selectbox(
+        "Select Date",
+        ["All"] + date_options
+    )
+
+    category = None if selected_category == "All" else selected_category
+    date = None if selected_date == "All" else selected_date
+
+    if st.button("Search"):
+
+        results = search_lost_items(category, date)
+
+        if results:
+
+            st.success(f"Found {len(results)} matching items!")
+
+            for item in results:
+
+                with st.expander(item["title"]):
+
+                    st.write("Category:", item["category"])
+                    st.write("Description:", item["description"])
+                    st.write("Location:", item["location"])
+                    st.write("Date:", item["item_date"])
+
+        else:
+            st.warning("No matching lost items found.")
