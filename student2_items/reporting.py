@@ -10,3 +10,4 @@ def validate_report(item_type, title, description, category, location, item_date
         if parsed > date.today(): return False, "Date cannot be in the future."
     except (ValueError, TypeError): return False, "Enter date as YYYY-MM-DD."
     return True, ""
+#hhguyiui
